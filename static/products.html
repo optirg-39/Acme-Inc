@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Product Management</title>
+    <link rel="stylesheet" href="/static/products.css">
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <h1 class="nav-logo">📦 Product Management</h1>
+            <div class="nav-links">
+                <a href="/upload" class="nav-link">CSV Upload</a>
+                <a href="/products-page" class="nav-link active">Products</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Container -->
+    <div class="container">
+        <!-- Header Section -->
+        <div class="header-section">
+            <div class="header-left">
+                <h2>Products</h2>
+                <p class="subtitle" id="totalCount">Loading products...</p>
+            </div>
+            <button class="btn btn-primary" id="createBtn">
+                ➕ Create Product
+            </button>
+        </div>
+
+        <!-- Filters Section -->
+        <div class="filters-section">
+            <div class="filter-group">
+                <input 
+                    type="text" 
+                    id="searchInput" 
+                    class="filter-input" 
+                    placeholder="🔍 Search by name, SKU, or description..."
+                >
+            </div>
+            
+            <div class="filter-row">
+                <div class="filter-group">
+                    <label for="skuFilter">SKU</label>
+                    <input 
+                        type="text" 
+                        id="skuFilter" 
+                        class="filter-input" 
+                        placeholder="Filter by SKU"
+                    >
+                </div>
+                
+                <div class="filter-group">
+                    <label for="nameFilter">Name</label>
+                    <input 
+                        type="text" 
+                        id="nameFilter" 
+                        class="filter-input" 
+                        placeholder="Filter by name"
+                    >
+                </div>
+                
+                <div class="filter-group">
+                    <label for="statusFilter">Status</label>
+                    <select id="statusFilter" class="filter-select">
+                        <option value="">All</option>
+                        <option value="true">Active</option>
+                        <option value="false">Inactive</option>
+                    </select>
+                </div>
+                
+                <button class="btn btn-secondary" id="clearFiltersBtn">
+                    Clear Filters
+                </button>
+            </div>
+        </div>
+
+        <!-- Table Section -->
+        <div class="table-container">
+            <table class="products-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>SKU</th>
+                        <th>Name</th>
+                        <th>Description</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="productsTableBody">
+                    <!-- Products will be loaded here -->
+                </tbody>
+            </table>
+            
+            <!-- Loading State -->
+            <div id="loadingState" class="loading-state">
+                <div class="spinner"></div>
+                <p>Loading products...</p>
+            </div>
+            
+            <!-- Empty State -->
+            <div id="emptyState" class="empty-state" style="display: none;">
+                <div class="empty-icon">📦</div>
+                <h3>No products found</h3>
+                <p>Try adjusting your filters or create a new product</p>
+            </div>
+        </div>
+
+        <!-- Pagination -->
+        <div class="pagination-container">
+            <div class="pagination-info" id="paginationInfo">
+                Showing 0-0 of 0 products
+            </div>
+            <div class="pagination-controls">
+                <button class="btn btn-sm" id="prevBtn" disabled>← Previous</button>
+                <div id="pageNumbers" class="page-numbers"></div>
+                <button class="btn btn-sm" id="nextBtn" disabled>Next →</button>
+            </div>
+            <div class="page-size-selector">
+                <label>Show:</label>
+                <select id="pageSizeSelect" class="filter-select">
+                    <option value="10">10</option>
+                    <option value="20" selected>20</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create/Edit Modal -->
+    <div id="productModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modalTitle">Create Product</h3>
+                <button class="modal-close" id="modalCloseBtn">&times;</button>
+            </div>
+            
+            <form id="productForm">
+                <div class="form-group">
+                    <label for="productName">Name *</label>
+                    <input 
+                        type="text" 
+                        id="productName" 
+                        class="form-input" 
+                        required
+                        placeholder="Enter product name"
+                    >
+                </div>
+                
+                <div class="form-group">
+                    <label for="productSku">SKU *</label>
+                    <input 
+                        type="text" 
+                        id="productSku" 
+                        class="form-input" 
+                        required
+                        placeholder="Enter SKU (e.g., prod-123)"
+                    >
+                </div>
+                
+                <div class="form-group">
+                    <label for="productDescription">Description</label>
+                    <textarea 
+                        id="productDescription" 
+                        class="form-textarea" 
+                        rows="4"
+                        placeholder="Enter product description (optional)"
+                    ></textarea>
+                </div>
+                
+                <div class="form-group">
+                    <label class="checkbox-label">
+                        <input 
+                            type="checkbox" 
+                            id="productActive" 
+                            checked
+                        >
+                        Active
+                    </label>
+                </div>
+                
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" id="modalCancelBtn">
+                        Cancel
+                    </button>
+                    <button type="submit" class="btn btn-primary" id="modalSubmitBtn">
+                        Save Product
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div id="deleteModal" class="modal">
+        <div class="modal-content modal-small">
+            <div class="modal-header">
+                <h3>Confirm Delete</h3>
+                <button class="modal-close" id="deleteModalCloseBtn">&times;</button>
+            </div>
+            
+            <div class="modal-body">
+                <p>Are you sure you want to delete this product?</p>
+                <p class="delete-product-info" id="deleteProductInfo"></p>
+                <p class="warning-text">⚠️ This action cannot be undone.</p>
+            </div>
+            
+            <div class="modal-footer">
+                <button class="btn btn-secondary" id="deleteModalCancelBtn">
+                    Cancel
+                </button>
+                <button class="btn btn-danger" id="deleteModalConfirmBtn">
+                    Delete
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast"></div>
+
+    <script src="/static/products.js"></script>
+</body>
+</html>
