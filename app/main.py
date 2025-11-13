@@ -31,19 +31,15 @@ async def on_startup():
     # Just log, don't create tables
     logger.info("Application started")
 
-# @app.get("/")
-# async def root():
-#     return {"message": "Welcome to Fulfil CSV Import API. Visit /upload to upload files."}
-
 
 @app.get("/")
 async def root():
     return {
         "message": "Welcome to Fulfil CSV Import API",
         "endpoints": {
-            "upload_page": "/upload",
-            "products_list": "/products",
-            "product_detail": "/products/{id}",
+            "upload_CSV": "/upload",
+            "products_list": "/products-page",
+            "product_detail": "/products-page/{id}",
             "api_docs": "/docs"
         }
     }

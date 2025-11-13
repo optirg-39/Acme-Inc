@@ -98,22 +98,6 @@ def _calc_percent(processed: int, total: int) -> int:
     return min(100, int((processed / max(1, total)) * 100))
 
 
-# def _upsert_batch(rows: List[dict]):
-#     session: Session = SessionLocal()
-#     try:
-#         # Use PostgreSQL ON CONFLICT upsert
-#         stmt = pg_insert(Product.__table__).values(rows)
-#         update_cols = {"name": stmt.excluded.name, "description": stmt.excluded.description, "active": stmt.excluded.active}
-#         stmt = stmt.on_conflict_do_update(index_elements=[Product.__table__.c.sku], set_=update_cols)
-#         session.execute(stmt)
-#         session.commit()
-#     except SQLAlchemyError:
-#         session.rollback()
-#         logger.exception("Batch upsert failed")
-#         raise
-#     finally:
-#         session.close()
-
 
 def _upsert_batch(rows: List[dict]):
     session: Session = SessionLocal()

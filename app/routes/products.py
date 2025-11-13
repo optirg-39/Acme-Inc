@@ -289,14 +289,6 @@ def count_products(
         raise HTTPException(status_code=500, detail=str(e))
     
 
-# @router.post("/bulk-delete")
-# def start_bulk_delete(db: Session = Depends(get_db)):
-#     """Start bulk delete and return task_id"""
-#     total_count = db.query(func.count(Product.id)).scalar()
-#     if total_count == 0:
-#         raise HTTPException(status_code=400, detail="No products")
-#     task = bulk_delete_products.delay(batch_size=1000)
-#     return {"task_id": task.id, "total_count": total_count}
 
 
 @router.post("/bulk-delete")
@@ -326,7 +318,6 @@ def start_bulk_delete(db: Session = Depends(get_db)):
     except Exception as e:
         logger.exception(f"Error starting bulk delete: {e}")
         raise HTTPException(status_code=500, detail=str(e))
-
 
 
 
