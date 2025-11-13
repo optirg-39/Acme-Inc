@@ -1,3 +1,19 @@
+
+# from app.utils.bulk_delete_tracker import set_bulk_delete_progress
+
+
+import asyncio
+import json
+from fastapi.responses import StreamingResponse
+from fastapi import Request  # Add if not already imported
+
+from app.utils.progress_tracker import get_progress, set_progress
+from app.tasks.bulk_delete import bulk_delete_products  
+from celery.result import AsyncResult
+
+
+from app.celery_worker import celery_app
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, func
@@ -271,3 +287,129 @@ def count_products(
     except Exception as e:
         logger.exception(f"Error counting products: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+    
+
+# @router.post("/bulk-delete")
+# def start_bulk_delete(db: Session = Depends(get_db)):
+#     """Start bulk delete and return task_id"""
+#     total_count = db.query(func.count(Product.id)).scalar()
+#     if total_count == 0:
+#         raise HTTPException(status_code=400, detail="No products")
+#     task = bulk_delete_products.delay(batch_size=1000)
+#     return {"task_id": task.id, "total_count": total_count}
+
+
+@router.post("/bulk-delete")
+def start_bulk_delete(db: Session = Depends(get_db)):
+    """Start bulk delete task to delete all products."""
+    try:
+        # Count total products
+        total_count = db.query(func.count(Product.id)).scalar()
+        
+        # Validate products exist
+        if total_count == 0:
+            raise HTTPException(status_code=400, detail="No products to delete")
+        
+        # Start Celery task
+        task = bulk_delete_products.delay(batch_size=1000)
+        
+        logger.info(f"Started bulk delete task {task.id} for {total_count} products")
+        
+        return {
+            "task_id": task.id,
+            "message": f"Bulk delete started for {total_count} products",
+            "total_count": total_count
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception(f"Error starting bulk delete: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+
+
+@router.get("/bulk-delete/stream/{task_id}")
+async def stream_bulk_delete_progress(task_id: str, request: Request):
+    """
+    Server-Sent Events endpoint for real-time bulk delete progress.
+    """
+    async def event_generator():
+        """Generate SSE events for bulk delete progress"""
+        try:
+            while True:
+                if await request.is_disconnected():
+                    logger.info(f"Client disconnected for bulk delete task {task_id}")
+                    break
+                
+                # Use bulk delete specific function
+                data = get_progress(task_id)
+                
+                if data:
+                    percent = int(data.get("percent", 0))
+                    status = data.get("status", "Processing")
+                    detail = data.get("detail")
+                    deleted_count = data.get("deleted_count", 0)
+                    total_count = data.get("total_count", 0)
+                    current_batch = data.get("current_batch")
+                    total_batches = data.get("total_batches")
+                    
+                    # Calculate estimated time
+                    estimated_seconds = None
+                    if percent > 0 and percent < 100 and deleted_count > 0 and total_count > 0:
+                        time_per_item = 0.01
+                        remaining_items = total_count - deleted_count
+                        estimated_seconds = int(remaining_items * time_per_item)
+                    
+                    response_data = {
+                        "task_id": task_id,
+                        "percent": percent,
+                        "status": status,
+                        "detail": detail,
+                        "deleted_count": deleted_count,
+                        "total_count": total_count,
+                        "current_batch": current_batch,
+                        "total_batches": total_batches,
+                        "estimated_seconds": estimated_seconds
+                    }
+                    
+                    yield f"data: {json.dumps(response_data)}\n\n"
+                    
+                    if status in ["Completed", "Failed"]:
+                        logger.info(f"Bulk delete task {task_id} finished with status: {status}")
+                        break
+                else:
+                    # Fallback to Celery status
+                    result = AsyncResult(task_id, app=celery_app)
+                    status = str(result.status)
+                    
+                    if status == "SUCCESS":
+                        yield f"data: {json.dumps({'task_id': task_id, 'percent': 100, 'status': 'Completed', 'detail': 'All products deleted'})}\n\n"
+                        break
+                    elif status == "FAILURE":
+                        error_msg = str(result.info) if result.info else "Unknown error"
+                        yield f"data: {json.dumps({'task_id': task_id, 'percent': 0, 'status': 'Failed', 'detail': error_msg})}\n\n"
+                        break
+                    else:
+                        yield f"data: {json.dumps({'task_id': task_id, 'percent': 0, 'status': 'Starting', 'detail': 'Initializing...'})}\n\n"
+                
+                await asyncio.sleep(0.5)
+                
+        except asyncio.CancelledError:
+            logger.info(f"SSE stream cancelled for bulk delete task {task_id}")
+        except Exception as e:
+            logger.exception(f"SSE stream error: {e}")
+            yield f"data: {json.dumps({'task_id': task_id, 'percent': 0, 'status': 'Failed', 'detail': str(e)})}\n\n"
+    
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no"
+        }
+    )
+
+

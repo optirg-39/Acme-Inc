@@ -18,6 +18,8 @@
         </div>
     </nav>
 
+    
+
     <!-- Main Container -->
     <div class="container">
         <!-- Header Section -->
@@ -26,9 +28,14 @@
                 <h2>Products</h2>
                 <p class="subtitle" id="totalCount">Loading products...</p>
             </div>
-            <button class="btn btn-primary" id="createBtn">
-                ➕ Create Product
-            </button>
+            <div style="display: flex; gap: 1rem;">
+                <button class="btn btn-danger" id="bulkDeleteBtn">
+                    🗑️ Delete All
+                </button>
+                <button class="btn btn-primary" id="createBtn">
+                    ➕ Create Product
+                </button>
+            </div>
         </div>
 
         <!-- Filters Section -->
@@ -216,6 +223,73 @@
                 </button>
                 <button class="btn btn-danger" id="deleteModalConfirmBtn">
                     Delete
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bulk Delete Confirmation Modal -->
+    <div id="bulkDeleteModal" class="modal">
+        <div class="modal-content modal-small">
+            <div class="modal-header">
+                <h3>⚠️ Confirm Bulk Delete</h3>
+                <button class="modal-close" id="bulkDeleteModalCloseBtn">&times;</button>
+            </div>
+            
+            <div class="modal-body">
+                <p><strong>WARNING: This will delete ALL products in the database!</strong></p>
+                <p class="delete-product-info" id="bulkDeleteCount"></p>
+                <p class="warning-text">⚠️ This action cannot be undone and will permanently delete all products.</p>
+                <p style="margin-top: 1rem;">Type <strong>DELETE ALL</strong> to confirm:</p>
+                <input 
+                    type="text" 
+                    id="bulkDeleteConfirmInput" 
+                    class="form-input" 
+                    placeholder="Type DELETE ALL"
+                    style="margin-top: 0.5rem;"
+                >
+            </div>
+            
+            <div class="modal-footer">
+                <button class="btn btn-secondary" id="bulkDeleteModalCancelBtn">
+                    Cancel
+                </button>
+                <button class="btn btn-danger" id="bulkDeleteModalConfirmBtn" disabled>
+                    Delete All Products
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bulk Delete Progress Modal -->
+    <div id="bulkDeleteProgressModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="progressModalTitle">Deleting Products...</h3>
+            </div>
+            
+            <div class="modal-body">
+                <div class="progress-container">
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progressFill"></div>
+                    </div>
+                    <div class="progress-text" id="progressText">0%</div>
+                </div>
+                
+                <div class="progress-details">
+                    <p id="progressStatus">Initializing...</p>
+                    <p id="progressCounts"></p>
+                    <p id="progressBatches"></p>
+                    <p id="progressTime"></p>
+                </div>
+                
+                <div id="progressError" class="error-message" style="display: none;"></div>
+                <div id="progressSuccess" class="success-message" style="display: none;"></div>
+            </div>
+            
+            <div class="modal-footer">
+                <button class="btn btn-secondary" id="progressModalCloseBtn" disabled>
+                    Close
                 </button>
             </div>
         </div>

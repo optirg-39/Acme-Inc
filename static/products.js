@@ -9,6 +9,8 @@ let filters = {
     active: ''
 };
 let currentEditingId = null;
+let bulkDeleteEventSource = null;
+let bulkDeleteTaskId = null;
 
 // DOM Elements
 const productsTableBody = document.getElementById('productsTableBody');
@@ -31,6 +33,8 @@ const clearFiltersBtn = document.getElementById('clearFiltersBtn');
 // Modal elements
 const productModal = document.getElementById('productModal');
 const deleteModal = document.getElementById('deleteModal');
+const bulkDeleteModal = document.getElementById('bulkDeleteModal');
+const bulkDeleteProgressModal = document.getElementById('bulkDeleteProgressModal');
 const productForm = document.getElementById('productForm');
 const modalTitle = document.getElementById('modalTitle');
 const modalSubmitBtn = document.getElementById('modalSubmitBtn');
@@ -49,17 +53,30 @@ function setupEventListeners() {
     // Create button
     document.getElementById('createBtn').addEventListener('click', () => openCreateModal());
     
+    // Bulk delete button
+    document.getElementById('bulkDeleteBtn').addEventListener('click', () => openBulkDeleteModal());
+    
     // Modal controls
     document.getElementById('modalCloseBtn').addEventListener('click', closeProductModal);
     document.getElementById('modalCancelBtn').addEventListener('click', closeProductModal);
     document.getElementById('deleteModalCloseBtn').addEventListener('click', closeDeleteModal);
     document.getElementById('deleteModalCancelBtn').addEventListener('click', closeDeleteModal);
+    document.getElementById('bulkDeleteModalCloseBtn').addEventListener('click', closeBulkDeleteModal);
+    document.getElementById('bulkDeleteModalCancelBtn').addEventListener('click', closeBulkDeleteModal);
+    document.getElementById('progressModalCloseBtn').addEventListener('click', closeProgressModal);
     
     // Form submit
     productForm.addEventListener('submit', handleFormSubmit);
     
     // Delete confirm
     document.getElementById('deleteModalConfirmBtn').addEventListener('click', confirmDelete);
+    document.getElementById('bulkDeleteModalConfirmBtn').addEventListener('click', confirmBulkDelete);
+    
+    // Bulk delete confirmation input
+    document.getElementById('bulkDeleteConfirmInput').addEventListener('input', (e) => {
+        const confirmBtn = document.getElementById('bulkDeleteModalConfirmBtn');
+        confirmBtn.disabled = e.target.value !== 'DELETE ALL';
+    });
     
     // Filters with debounce
     searchInput.addEventListener('input', debounce(() => {
@@ -117,6 +134,10 @@ function setupEventListeners() {
     
     deleteModal.addEventListener('click', (e) => {
         if (e.target === deleteModal) closeDeleteModal();
+    });
+    
+    bulkDeleteModal.addEventListener('click', (e) => {
+        if (e.target === bulkDeleteModal) closeBulkDeleteModal();
     });
 }
 
@@ -447,6 +468,193 @@ function showEmpty() {
 
 function hideEmpty() {
     emptyState.style.display = 'none';
+}
+
+// Bulk Delete Functions
+function openBulkDeleteModal() {
+    const count = totalProducts;
+    if (count === 0) {
+        showToast('No products to delete', 'info');
+        return;
+    }
+    
+    document.getElementById('bulkDeleteCount').textContent = `Total products to delete: ${count}`;
+    document.getElementById('bulkDeleteConfirmInput').value = '';
+    document.getElementById('bulkDeleteModalConfirmBtn').disabled = true;
+    bulkDeleteModal.classList.add('show');
+}
+
+function closeBulkDeleteModal() {
+    bulkDeleteModal.classList.remove('show');
+    document.getElementById('bulkDeleteConfirmInput').value = '';
+}
+
+async function confirmBulkDelete() {
+    try {
+        const confirmBtn = document.getElementById('bulkDeleteModalConfirmBtn');
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = 'Starting...';
+        
+        // Start bulk delete task
+        const response = await fetch('/products/bulk-delete', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            }
+        });
+        
+        if (!response.ok) {
+            const error = await response.json();
+            throw new Error(error.detail || 'Failed to start bulk delete');
+        }
+        
+        const data = await response.json();
+        bulkDeleteTaskId = data.task_id;
+        
+        // Close confirmation modal and open progress modal
+        closeBulkDeleteModal();
+        openProgressModal();
+        
+        // Start listening to SSE
+        startBulkDeleteStream(bulkDeleteTaskId);
+        
+    } catch (error) {
+        console.error('Error starting bulk delete:', error);
+        showToast(error.message, 'error');
+        
+        const confirmBtn = document.getElementById('bulkDeleteModalConfirmBtn');
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = 'Delete All Products';
+    }
+}
+
+function openProgressModal() {
+    document.getElementById('progressModalTitle').textContent = 'Deleting Products...';
+    document.getElementById('progressFill').style.width = '0%';
+    document.getElementById('progressText').textContent = '0%';
+    document.getElementById('progressStatus').textContent = 'Initializing...';
+    document.getElementById('progressCounts').textContent = '';
+    document.getElementById('progressBatches').textContent = '';
+    document.getElementById('progressTime').textContent = '';
+    document.getElementById('progressError').style.display = 'none';
+    document.getElementById('progressSuccess').style.display = 'none';
+    document.getElementById('progressModalCloseBtn').disabled = true;
+    bulkDeleteProgressModal.classList.add('show');
+}
+
+function closeProgressModal() {
+    bulkDeleteProgressModal.classList.remove('show');
+    
+    // Close SSE connection if still open
+    if (bulkDeleteEventSource) {
+        bulkDeleteEventSource.close();
+        bulkDeleteEventSource = null;
+    }
+    
+    // Reload products
+    loadProducts();
+}
+
+function startBulkDeleteStream(taskId) {
+    // Close existing connection if any
+    if (bulkDeleteEventSource) {
+        bulkDeleteEventSource.close();
+    }
+    
+    // Create new SSE connection
+    bulkDeleteEventSource = new EventSource(`/products/bulk-delete/stream/${taskId}`);
+    
+    bulkDeleteEventSource.onmessage = (event) => {
+        try {
+            const data = JSON.parse(event.data);
+            updateProgressModal(data);
+        } catch (error) {
+            console.error('Error parsing SSE data:', error);
+        }
+    };
+    
+    bulkDeleteEventSource.onerror = (error) => {
+        console.error('SSE connection error:', error);
+        bulkDeleteEventSource.close();
+        bulkDeleteEventSource = null;
+        
+        // Show error in modal
+        document.getElementById('progressError').textContent = 'Connection lost. Please refresh the page to check status.';
+        document.getElementById('progressError').style.display = 'block';
+        document.getElementById('progressModalCloseBtn').disabled = false;
+    };
+}
+
+function updateProgressModal(data) {
+    const {
+        percent = 0,
+        status = 'Processing',
+        detail = '',
+        deleted_count = 0,
+        total_count = 0,
+        current_batch = 0,
+        total_batches = 0,
+        estimated_seconds = null
+    } = data;
+    
+    // Update progress bar
+    document.getElementById('progressFill').style.width = `${percent}%`;
+    document.getElementById('progressText').textContent = `${percent}%`;
+    
+    // Update status
+    document.getElementById('progressStatus').textContent = detail || status;
+    
+    // Update counts
+    if (total_count > 0) {
+        document.getElementById('progressCounts').textContent = 
+            `Deleted: ${deleted_count.toLocaleString()} / ${total_count.toLocaleString()} products`;
+    }
+    
+    // Update batches
+    if (total_batches > 0) {
+        document.getElementById('progressBatches').textContent = 
+            `Batch: ${current_batch} / ${total_batches}`;
+    }
+    
+    // Update estimated time
+    if (estimated_seconds !== null && estimated_seconds > 0) {
+        const minutes = Math.floor(estimated_seconds / 60);
+        const seconds = estimated_seconds % 60;
+        document.getElementById('progressTime').textContent = 
+            `Estimated time remaining: ${minutes}m ${seconds}s`;
+    } else {
+        document.getElementById('progressTime').textContent = '';
+    }
+    
+    // Handle completion or failure
+    if (status === 'Completed') {
+        document.getElementById('progressModalTitle').textContent = '✅ Deletion Complete';
+        document.getElementById('progressSuccess').textContent = 
+            `Successfully deleted ${deleted_count.toLocaleString()} products!`;
+        document.getElementById('progressSuccess').style.display = 'block';
+        document.getElementById('progressModalCloseBtn').disabled = false;
+        
+        // Close SSE connection
+        if (bulkDeleteEventSource) {
+            bulkDeleteEventSource.close();
+            bulkDeleteEventSource = null;
+        }
+        
+        showToast('All products deleted successfully', 'success');
+    } else if (status === 'Failed') {
+        document.getElementById('progressModalTitle').textContent = '❌ Deletion Failed';
+        document.getElementById('progressError').textContent = detail || 'An error occurred during bulk delete';
+        document.getElementById('progressError').style.display = 'block';
+        document.getElementById('progressModalCloseBtn').disabled = false;
+        
+        // Close SSE connection
+        if (bulkDeleteEventSource) {
+            bulkDeleteEventSource.close();
+            bulkDeleteEventSource = null;
+        }
+        
+        showToast('Bulk delete failed', 'error');
+    }
 }
 
 // Utility functions
