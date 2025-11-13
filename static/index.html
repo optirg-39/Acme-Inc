@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CSV Product Import</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>📦 CSV Product Import</h1>
+        <p class="subtitle">Upload your CSV file to import products into the database</p>
+
+        <div class="upload-area" id="uploadArea">
+            <div class="upload-icon">📁</div>
+            <div class="upload-text">
+                <strong>Click to browse</strong> or drag and drop your CSV file here
+            </div>
+            <div class="upload-text" style="font-size: 12px; color: #999;">
+                Supported format: CSV (name, sku, description)
+            </div>
+            <input type="file" id="fileInput" class="file-input" accept=".csv">
+            <div class="file-name" id="fileName"></div>
+        </div>
+
+        <button class="upload-btn" id="uploadBtn">
+            Upload File
+        </button>
+
+        <div class="progress-container" id="progressContainer">
+            <div class="progress-bar-wrapper">
+                <div class="progress-bar" id="progressBar">0%</div>
+            </div>
+            <div class="progress-info">
+                <span id="statusText">Preparing...</span>
+                <span id="percentText">0%</span>
+            </div>
+        </div>
+
+        <div class="status-message" id="statusMessage"></div>
+    </div>
+
+    <script src="/static/script.js"></script>
+</body>
+</html>

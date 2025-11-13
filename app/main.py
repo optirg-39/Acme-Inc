@@ -1,23 +1,42 @@
-import logging
 from fastapi import FastAPI
-
-from app.routes import upload as upload_router
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+from app.routes import upload
 from app.database import engine
 from app.models import Base
+import logging
 
+# Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Fulfil - CSV Import Service")
+app = FastAPI(title="Fulfil CSV Import API")
 
-app.include_router(upload_router.router)
+# Mount static files
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
+# Include routers
+app.include_router(upload.router)
+
+# Serve the upload page at /get/upload
+@app.get("/upload")
+async def get_upload_page():
+    return FileResponse("static/index.html")
+
+# Create database tables on startup
+# @app.on_event("startup")
+# async def on_startup():
+#     try:
+#         Base.metadata.create_all(bind=engine)
+#         logger.info("Database tables created successfully")
+#     except Exception as e:
+#         logger.error(f"Failed to create tables on startup: {e}")
 
 @app.on_event("startup")
-def on_startup():
-    # Ensure DB tables exist for convenience (production may use migrations)
-    try:
-        Base.metadata.create_all(bind=engine)
-        logger.info("Database tables ensured on startup")
-    except Exception:
-        logger.exception("Failed to create tables on startup")
+async def on_startup():
+    # Just log, don't create tables
+    logger.info("Application started")
+
+@app.get("/")
+async def root():
+    return {"message": "Welcome to Fulfil CSV Import API. Visit /upload to upload files."}
